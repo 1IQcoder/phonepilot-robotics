@@ -1,0 +1,8 @@
+board-key.local.txt
+wifi_config.local.h
+*.exe
+*.exe~
+.theia/
+android-bridge/.gradle/
+android-bridge/app/build/
+android-bridge/local.properties

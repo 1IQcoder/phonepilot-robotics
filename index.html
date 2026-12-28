@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PhonePilot — отладка двигателя</title>
+  <style>
+    body { max-width: 720px; margin: 36px auto; padding: 0 16px; font: 16px system-ui, sans-serif; color: #172232; }
+    h1 { font-size: 1.5rem; }
+    form, .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+    [hidden] { display: none !important; }
+    input, button { font: inherit; padding: 8px 12px; border: 1px solid #94a3b8; border-radius: 6px; }
+    input { width: 6em; }
+    button { cursor: pointer; background: #eef3f8; color: inherit; }
+    button:disabled { cursor: default; opacity: .5; }
+    #stop { background: #9f2424; color: white; }
+    #logs { height: 330px; overflow: auto; padding: 12px; border-radius: 6px; background: #142132; color: #eff6ff; white-space: pre-wrap; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <h1>Главный двигатель</h1>
+  <p id="status" role="status">Ожидание ESP32…</p>
+  <form id="pulse-form">
+    <label for="pulse">currentPulseUs, мкс</label>
+    <input id="pulse" type="number" inputmode="numeric" min="1320" max="1480" step="1" value="1400" aria-describedby="pulse-hint" required>
+    <button id="apply" disabled>Применить</button>
+  </form>
+  <p id="pulse-hint"><strong>1320 мкс</strong> — предел вперёд · <strong>1400 мкс</strong> — нейтраль · <strong>1480 мкс</strong> — предел назад. Для первых проб можно ввести 1395 или 1405 мкс.</p>
+  <div class="buttons">
+    <button id="forward" disabled>Вперёд (W)</button>
+    <button id="reverse" disabled>Назад (S)</button>
+    <button id="stop">Стоп (X)</button>
+  </div>
+  <p id="message" role="status"></p>
+  <section aria-labelledby="servo-heading">
+    <h2 id="servo-heading">Сервоприводы</h2>
+    <p id="servo-status" role="status">Нужна прошивка ESP32_RobotDebug и связь с платой.</p>
+    <h3>Переднее рулевое серво (GPIO23)</h3>
+    <form id="front-form">
+      <label for="front-percent">Положение, %</label>
+      <input id="front-percent" type="number" inputmode="numeric" min="0" max="100" step="1" value="50" aria-describedby="front-calibration" required disabled>
+      <button disabled>Применить</button>
+    </form>
+    <div id="front-presets" class="buttons">
+      <button type="button" data-percent="0" disabled>Вправо</button>
+      <button type="button" data-percent="50" disabled>Прямо</button>
+      <button type="button" data-percent="100" disabled>Влево</button>
+      <output id="front-status" for="front-percent">—</output>
+    </div>
+    <p id="front-calibration"><strong>0% · 2150 мкс</strong> — крайнее правое · <strong>50% · 1750 мкс</strong> — примерно прямо · <strong>100% · 1250 мкс</strong> — крайнее левое.</p>
+    <div id="front-legacy" class="buttons servo-control" data-channel="0" role="group" aria-label="GPIO23 в градусах" hidden>
+      <span>GPIO23, управление в градусах</span>
+      <button type="button" data-direction="-1" aria-label="Уменьшить угол GPIO23" disabled>◀ −</button>
+      <button type="button" data-direction="1" aria-label="Увеличить угол GPIO23" disabled>+ ▶</button>
+      <output>—</output>
+    </div>
+    <label for="servo-step">Шаг рулевого серво в градусах, °</label>
+    <input id="servo-step" type="number" min="1" max="180" step="1" value="5" required>
+    <div class="buttons servo-control" data-channel="1" role="group" aria-label="Правое колесо">
+      <span>Правое колесо (GPIO25)</span>
+      <button type="button" data-direction="-1" aria-label="Уменьшить угол правого колеса" disabled>◀ −</button>
+      <button type="button" data-direction="1" aria-label="Увеличить угол правого колеса" disabled>+ ▶</button>
+      <output>—</output>
+    </div>
+    <div id="camera-angle" class="buttons servo-control" data-channel="2" role="group" aria-label="Камера">
+      <span>Камера (GPIO18)</span>
+      <label for="camera-step">Шаг камеры, °</label>
+      <input id="camera-step" type="number" min="1" max="180" step="1" value="5" required>
+      <button type="button" data-direction="-1" disabled>◀ Влево</button>
+      <button type="button" data-direction="1" disabled>Вправо ▶</button>
+      <output>—</output>
+    </div>
+    <div id="camera-rotation" hidden>
+      <h2>Камера 360° (GPIO18)</h2>
+      <label for="camera-speed">Скорость, %</label>
+      <input id="camera-speed" type="number" min="1" max="100" step="1" value="25" required>
+      <div class="buttons">
+        <button id="camera-left" type="button" disabled>Влево</button>
+        <button id="camera-right" type="button" disabled>Вправо</button>
+        <button id="camera-stop" type="button">Стоп камеры</button>
+        <output id="camera-status">—</output>
+      </div>
+    </div>
+  </section>
+  <h2>Журнал ESP32</h2>
+  <div class="buttons">
+    <button id="logs-pause" type="button" aria-controls="logs">Пауза</button>
+    <button id="logs-copy" type="button" aria-controls="logs" disabled>Копировать журнал</button>
+    <span id="logs-message" role="status"></span>
+  </div>
+  <pre id="logs" tabindex="0"></pre>
+<script>
+  const el = id => document.getElementById(id);
+  const servoControls = [...document.querySelectorAll('.servo-control')];
+  let servoCommands = Promise.resolve();
+  let cameraMode = false, cameraLease = 0, cameraQueued = null;
+  let cameraSending = false, cameraRenewing = false;
+  let state = { forward: 1320, neutral: 1400, reverse: 1480, ready: false };
+  let cursor = 0, lines = [], lease = 0, queued = null;
+  let logsPaused = false;
+  let sending = false, renewing = false, fetching = false;
+  const post = (data, path = '/api/command') => fetch(path, {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'X-PhonePilot': '1'},
+    body: JSON.stringify(data), signal: AbortSignal.timeout(2000)
+  });
+
+  function renderServos() {
+    const servos = state.servos;
+    const frontMode = Number.isInteger(servos?.frontPercent);
+    const frontReady = Boolean(frontMode && state.ready && (servos.mask & 1));
+    for (const control of document.querySelectorAll('#front-form input, #front-form button, #front-presets button')) {
+      control.disabled = !frontReady;
+    }
+    el('front-legacy').hidden = !servos || frontMode;
+    el('front-status').textContent = frontReady
+      ? 'Задано на ESP32: ' + servos.frontPercent + '%'
+      : servos && !frontMode ? 'Для процентов нужна обновлённая прошивка' : 'Недоступно';
+    if (servos) cameraMode = Number.isInteger(servos.cameraSpeed);
+    const cameraReady = Boolean(state.ready && servos && cameraMode && (servos.mask & 4));
+    el('camera-angle').hidden = cameraMode;
+    el('camera-rotation').hidden = !cameraMode;
+    el('camera-left').disabled = !cameraReady;
+    el('camera-right').disabled = !cameraReady;
+    const speed = servos?.cameraSpeed;
+    el('camera-status').textContent = cameraReady
+      ? (speed === 0 ? 'Команда: стоп' : (speed < 0 ? 'Влево ' : 'Вправо ') + Math.abs(speed) + '%')
+      : 'Недоступна';
+    el('servo-status').textContent = state.ready && servos
+      ? 'Диапазон платы ' + servos.min + '–' + servos.max + '°.'
+      : 'Нужна прошивка ESP32_RobotDebug и связь с платой.';
+    for (const control of servoControls) {
+      const channel = Number(control.dataset.channel);
+      const ready = Boolean(state.ready && servos && (servos.mask & (1 << channel)));
+      for (const button of control.querySelectorAll('button')) {
+        button.disabled = !ready || (channel === 2 && cameraMode) || (channel === 0 && frontMode);
+      }
+      control.querySelector('output').textContent = ready
+        ? 'Задано на ESP32: ' + servos.angles[channel] + '°'
+        : 'Недоступен';
+    }
+  }
+
+  async function selectCameraSpeed(speed) {
+    if (speed !== 0 && document.hidden) return;
+    cameraLease = 0;
+    cameraQueued = speed;
+    if (cameraSending) return;
+    cameraSending = true;
+    try {
+      while (cameraQueued !== null) {
+        const next = cameraQueued;
+        cameraQueued = null;
+        try {
+          const response = await post({speed: next}, '/api/camera');
+          if (!response.ok) throw new Error(await response.text());
+          const result = await response.json();
+          if (cameraQueued === null && !document.hidden) cameraLease = result.lease;
+          el('message').textContent = '';
+        } catch (error) {
+          el('message').textContent = error.message;
+        }
+      }
+    } finally {
+      cameraSending = false;
+    }
+  }
+
+  async function renewCamera() {
+    if (!cameraLease || cameraRenewing || document.hidden) return;
+    cameraRenewing = true;
+    const active = cameraLease;
+    try {
+      const response = await post({lease: active}, '/api/camera');
+      if (!response.ok && cameraLease === active) cameraLease = 0;
+    } catch {
+      // The server stops the camera when updates cease.
+    } finally {
+      cameraRenewing = false;
+    }
+  }
+
+  function rotateCamera(direction) {
+    const input = el('camera-speed');
+    if (input.reportValidity()) selectCameraSpeed(input.valueAsNumber * direction);
+  }
+  el('camera-left').onclick = () => rotateCamera(-1);
+  el('camera-right').onclick = () => rotateCamera(1);
+  el('camera-stop').onclick = () => selectCameraSpeed(0);
+
+  function sendServoCommand(command) {
+    servoCommands = servoCommands.then(async () => {
+      try {
+        const response = await post(command, '/api/servo');
+        if (!response.ok) throw new Error(await response.text());
+        el('message').textContent = '';
+      } catch (error) {
+        el('message').textContent = error.message;
+      }
+    });
+  }
+
+  el('front-form').addEventListener('submit', event => {
+    event.preventDefault();
+    sendServoCommand({channel: 0, percent: el('front-percent').valueAsNumber});
+  });
+  for (const button of el('front-presets').querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      const percent = Number(button.dataset.percent);
+      el('front-percent').value = percent;
+      sendServoCommand({channel: 0, percent});
+    });
+  }
+
+  for (const control of servoControls) {
+    const channel = Number(control.dataset.channel);
+    for (const button of control.querySelectorAll('button')) {
+      button.addEventListener('click', () => {
+        const input = el(channel === 2 ? 'camera-step' : 'servo-step');
+        if (!input.reportValidity()) return;
+        const delta = input.valueAsNumber * Number(button.dataset.direction);
+        sendServoCommand({channel, delta});
+      });
+    }
+  }
+
+  function selectPulse(value) {
+    if (document.hidden && value !== state.neutral) return;
+    if (!Number.isInteger(value) || value < state.forward || value > state.reverse) return;
+    if (!state.ready && value !== state.neutral) return;
+    lease = 0;
+    el('pulse').value = value;
+    queued = value;
+    sendCommands();
+  }
+
+  async function sendCommands() {
+    if (sending) return;
+    sending = true;
+    try {
+      while (queued !== null) {
+        const value = queued;
+        queued = null;
+        try {
+          const response = await post({currentPulseUs: value});
+          if (!response.ok) throw new Error(await response.text());
+          const result = await response.json();
+          if (queued === null && !document.hidden) lease = result.lease;
+          el('message').textContent = '';
+        } catch (error) {
+          el('message').textContent = error.message;
+        }
+      }
+    } finally {
+      sending = false;
+    }
+  }
+
+  async function renew() {
+    if (!lease || renewing || document.hidden) return;
+    renewing = true;
+    const active = lease;
+    try {
+      const response = await post({lease: active});
+      if (response.status === 409 && lease === active) {
+        lease = 0;
+        el('message').textContent = 'Связь прервалась. Отправь новую команду.';
+      }
+    } catch {
+      // The server expires the command if updates stop arriving.
+    } finally {
+      renewing = false;
+    }
+  }
+
+  function renderLogs() {
+    const logs = el('logs');
+    const contents = lines.join('\n');
+    if (logs.textContent === contents) return;
+    const follow = logs.scrollHeight - logs.scrollTop - logs.clientHeight < 28;
+    logs.textContent = contents;
+    if (follow) logs.scrollTop = logs.scrollHeight;
+    el('logs-copy').disabled = !contents;
+  }
+
+  function setLogsPaused(paused) {
+    logsPaused = paused;
+    el('logs-pause').textContent = logsPaused ? 'Продолжить' : 'Пауза';
+    el('logs-message').textContent = logsPaused ? 'Журнал на паузе' : '';
+    if (!logsPaused) renderLogs();
+  }
+
+  el('logs-pause').onclick = () => setLogsPaused(!logsPaused);
+
+  el('logs-copy').onclick = async () => {
+    const logs = el('logs');
+    try {
+      await navigator.clipboard.writeText(logs.textContent);
+      el('logs-message').textContent = 'Журнал скопирован';
+    } catch {
+      setLogsPaused(true);
+      const range = document.createRange();
+      range.selectNodeContents(logs);
+      const selection = window.getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      el('logs-message').textContent = 'Журнал выделен. Нажми Ctrl+C.';
+    }
+  };
+
+  async function refresh() {
+    if (fetching) return;
+    fetching = true;
+    try {
+      const response = await fetch('/api/state?after=' + cursor, {
+        cache: 'no-store', signal: AbortSignal.timeout(2000)
+      });
+      if (!response.ok) throw new Error();
+      state = await response.json();
+      el('status').textContent = state.ready
+        ? 'ESP32 подтвердила ' + state.currentPulseUs + ' мкс' +
+          (state.requested === state.currentPulseUs ? '' : ' (задано ' + state.requested + ' мкс)')
+        : state.online ? 'ESP32 подключена, ШИМ ещё не готов' : 'ESP32 не на связи';
+      if (state.lastLogId < cursor) lines = [];
+      for (const entry of state.logs) lines.push(entry.text);
+      cursor = state.lastLogId;
+      lines = lines.slice(-400);
+      if (!logsPaused) renderLogs();
+    } catch {
+      state.ready = false;
+      el('status').textContent = 'Отладочный сервер не на связи';
+    } finally {
+      for (const id of ['apply', 'forward', 'reverse']) el(id).disabled = !state.ready;
+      renderServos();
+      fetching = false;
+    }
+  }
+
+  el('pulse-form').addEventListener('submit', event => {
+    event.preventDefault();
+    selectPulse(el('pulse').valueAsNumber);
+  });
+  el('forward').onclick = () => selectPulse(state.forward);
+  el('reverse').onclick = () => selectPulse(state.reverse);
+  el('stop').onclick = () => selectPulse(state.neutral);
+  document.addEventListener('keydown', event => {
+    if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
+    if (event.code !== 'KeyX' && event.target.matches('input, textarea, [contenteditable]')) return;
+    const pulse = { KeyW: state.forward, KeyS: state.reverse, KeyX: state.neutral }[event.code];
+    if (pulse === undefined) return;
+    event.preventDefault();
+    selectPulse(pulse);
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && (lease || sending)) selectPulse(state.neutral);
+    if (document.hidden && (cameraLease || cameraSending)) selectCameraSpeed(0);
+  });
+  setInterval(renew, 300);
+  setInterval(renewCamera, 300);
+  setInterval(refresh, 350);
+  refresh();
+</script>
+</body>
+</html>
