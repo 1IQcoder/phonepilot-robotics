@@ -1,142 +1,1573 @@
 <!doctype html>
-<html lang="ru">
+<html lang="uk" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>PhonePilot — отладка двигателя</title>
+  <title>PhonePilot — пульт керування роботом</title>
   <style>
-    body { max-width: 720px; margin: 36px auto; padding: 0 16px; font: 16px system-ui, sans-serif; color: #172232; }
-    h1 { font-size: 1.5rem; }
-    form, .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0; }
+    :root {
+      --bg: #111214;
+      --panel: #18191d;
+      --well: #121316;
+      --control: #22242a;
+      --control-hover: #2b2e36;
+      --border: #2c2e35;
+      --border-hi: #3f424d;
+      --text: #e6e7eb;
+      --text-dim: #9296a3;
+      --text-mute: #636775;
+      --accent: #f59e0b;
+      --accent-ink: #111214;
+      --ok: #22c55e;
+      --warn: #eab308;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --info: #60a5fa;
+      --term-bg: #0c0d10;
+      --term-text: #d4d7df;
+      --radius: 4px;
+      --font-ui: 'Segoe UI', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+      --font-mono: 'Cascadia Mono', 'JetBrains Mono', 'Consolas', ui-monospace, monospace;
+    }
+
+    [data-theme="light"] {
+      --bg: #e5e6e8;
+      --panel: #f4f4f6;
+      --well: #e9eaed;
+      --control: #ffffff;
+      --control-hover: #eceef2;
+      --border: #c9ccd2;
+      --border-hi: #a3a8b3;
+      --text: #16181d;
+      --text-dim: #4c515e;
+      --text-mute: #717684;
+      --accent: #d97706;
+      --accent-ink: #ffffff;
+      --ok: #15803d;
+      --warn: #b45309;
+      --danger: #dc2626;
+      --danger-hover: #b91c1c;
+      --info: #1d4ed8;
+      --term-bg: #16181d;
+      --term-text: #d8dce6;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
     [hidden] { display: none !important; }
-    input, button { font: inherit; padding: 8px 12px; border: 1px solid #94a3b8; border-radius: 6px; }
-    input { width: 6em; }
-    button { cursor: pointer; background: #eef3f8; color: inherit; }
-    button:disabled { cursor: default; opacity: .5; }
-    #stop { background: #9f2424; color: white; }
-    #logs { height: 330px; overflow: auto; padding: 12px; border-radius: 6px; background: #142132; color: #eff6ff; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-ui);
+      font-size: 13px;
+      line-height: 1.4;
+      min-height: 100vh;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Top Instrument Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      height: 46px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .topbar-left, .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--font-mono);
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      white-space: nowrap;
+    }
+
+    .brand-mark {
+      width: 10px;
+      height: 10px;
+      background: var(--accent);
+      border-radius: 2px;
+      flex-shrink: 0;
+    }
+
+    .sep {
+      width: 1px;
+      height: 20px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+
+    .link-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 4px 8px;
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .led {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--danger);
+      flex-shrink: 0;
+    }
+
+    .link-state.is-ready .led { background: var(--ok); }
+    .link-state.is-warn .led { background: var(--warn); }
+    .link-state.is-offline .led { background: var(--danger); }
+
+    .channel-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-dim);
+      padding: 4px 8px;
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      white-space: nowrap;
+    }
+
+    /* Controls */
+    button, input, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 10px;
+      border: 1px solid var(--border-hi);
+      border-radius: var(--radius);
+      background: var(--control);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+      transition: background 0.1s, border-color 0.1s;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--control-hover);
+      border-color: var(--text-dim);
+    }
+
+    .btn:active:not(:disabled) {
+      transform: translateY(1px);
+    }
+
+    .btn:focus-visible, input:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    .btn:disabled {
+      opacity: 0.38;
+      cursor: not-allowed;
+    }
+
+    .btn-accent {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--accent-ink);
+    }
+
+    .btn-accent:hover:not(:disabled) {
+      filter: brightness(1.08);
+      border-color: var(--accent);
+    }
+
+    .btn-stop {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+      letter-spacing: 0.03em;
+    }
+
+    .btn-stop:hover:not(:disabled) {
+      background: var(--danger-hover);
+      border-color: var(--danger-hover);
+    }
+
+    .btn-active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: color-mix(in srgb, var(--accent) 12%, var(--control));
+    }
+
+    .btn-xs {
+      height: 25px;
+      padding: 0 7px;
+      font-size: 11px;
+    }
+
+    .btn-lg {
+      height: 38px;
+      font-size: 13px;
+    }
+
+    .kbd {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      padding: 1px 4px;
+      border-radius: 3px;
+      border: 1px solid currentColor;
+      opacity: 0.72;
+      line-height: 1.2;
+    }
+
+    .field {
+      height: 30px;
+      padding: 0 8px;
+      background: var(--well);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--radius);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .field:disabled { opacity: 0.45; cursor: not-allowed; }
+    .field-num { width: 72px; text-align: right; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: var(--border-hi);
+      border-radius: 2px;
+      cursor: pointer;
+    }
+
+    input[type="range"]:disabled { opacity: 0.35; cursor: not-allowed; }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 18px;
+      border-radius: 2px;
+      background: var(--accent);
+      border: 1px solid var(--bg);
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 18px;
+      border-radius: 2px;
+      background: var(--accent);
+      border: 1px solid var(--bg);
+    }
+
+    /* Alert strip */
+    #message {
+      background: color-mix(in srgb, var(--danger) 18%, var(--panel));
+      border-bottom: 1px solid var(--danger);
+      color: #fca5a5;
+      padding: 6px 14px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+
+    [data-theme="light"] #message { color: #991b1b; }
+    #message:empty { display: none; }
+
+    /* Main Operator Split Layout */
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 390px;
+      gap: 10px;
+      padding: 10px;
+      max-width: 1640px;
+      margin: 0 auto;
+      align-items: start;
+    }
+
+    .stage-col, .rack-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    /* Panel / Rack Module */
+    .module {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .mod-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 11px;
+      background: var(--well);
+      border-bottom: 1px solid var(--border);
+      min-height: 34px;
+    }
+
+    .mod-title {
+      margin: 0;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mod-pin {
+      color: var(--text-mute);
+      font-weight: 500;
+    }
+
+    .mod-readout {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .mod-readout.is-ok { color: var(--ok); }
+    .mod-readout.is-warn { color: var(--warn); }
+
+    .mod-body {
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* Phone Camera Viewport */
+    .cam-viewport {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #090a0c;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .cam-media {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      transition: transform 0.15s ease;
+    }
+
+    /* Standby pattern when no camera stream connected */
+    .cam-standby {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 20px 20px 68px;
+      text-align: center;
+      color: #8b909d;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    .cam-standby-title {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      color: #c7cbd4;
+      text-transform: uppercase;
+    }
+
+    .cam-standby-sub {
+      max-width: 440px;
+      font-size: 12px;
+      color: #7d8290;
+      line-height: 1.5;
+    }
+
+    .cam-standby-sub code {
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-family: var(--font-mono);
+    }
+
+    /* Tactical HUD Overlay on Camera */
+    .cam-hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 10px 12px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: #e2e8f0;
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    .hud-top, .hud-bottom {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .hud-chip {
+      background: rgba(10, 11, 14, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 3px 7px;
+      border-radius: 3px;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .hud-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #64748b;
+    }
+
+    .hud-dot.live { background: #ef4444; }
+
+    .hud-guides {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    .cam-bar {
+      padding: 8px 11px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      background: var(--panel);
+    }
+
+    .cam-url-input {
+      flex: 1;
+      min-width: 210px;
+      height: 28px;
+      padding: 0 8px;
+      background: var(--well);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--radius);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .cam-tools {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+
+    /* Motor Bipolar Scale */
+    .scale-box {
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 8px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .scale-labels {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10px;
+      color: var(--text-mute);
+    }
+
+    .scale-track {
+      position: relative;
+      height: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+
+    .scale-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: var(--border-hi);
+      z-index: 2;
+    }
+
+    .scale-bar {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: var(--ok);
+      transition: left 0.1s, width 0.1s, background 0.1s;
+    }
+
+    .scale-pin {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--text);
+      transform: translateX(-50%);
+      z-index: 3;
+      transition: left 0.1s;
+    }
+
+    .drive-grid {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr 1fr;
+      gap: 6px;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .row-between {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .label-dim {
+      font-size: 11px;
+      color: var(--text-dim);
+    }
+
+    .probe-row {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+
+    /* Steering schematic */
+    .steer-top {
+      display: grid;
+      grid-template-columns: 94px minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
+    }
+
+    .axle-box {
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+    }
+
+    .axle-svg {
+      width: 80px;
+      height: 50px;
+      display: block;
+    }
+
+    .wheel-group { transition: transform 0.12s linear; }
+
+    .btn-group-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 5px;
+    }
+
+    .sub-block {
+      border-top: 1px solid var(--border);
+      padding-top: 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .hint-line {
+      font-size: 11px;
+      color: var(--text-mute);
+      line-height: 1.4;
+    }
+
+    .hint-line strong {
+      color: var(--text-dim);
+      font-family: var(--font-mono);
+    }
+
+    /* Camera Pan Bar */
+    .pan-track {
+      position: relative;
+      height: 8px;
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: 2px;
+    }
+
+    .pan-needle {
+      position: absolute;
+      top: -3px;
+      width: 6px;
+      height: 12px;
+      background: var(--accent);
+      border-radius: 1px;
+      transform: translateX(-50%);
+      transition: left 0.12s;
+    }
+
+    /* Serial Terminal Console */
+    .term-bar {
+      padding: 6px 11px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--panel);
+    }
+
+    .term-search {
+      height: 25px;
+      padding: 0 7px;
+      width: 145px;
+      background: var(--well);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--radius);
+      font-size: 11px;
+      color: var(--text);
+    }
+
+    .term-wrap { position: relative; }
+
+    #logs {
+      margin: 0;
+      height: 220px;
+      overflow: auto;
+      padding: 8px 11px;
+      background: var(--term-bg);
+      color: var(--term-text);
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .log-line { display: block; }
+    .log-ts { color: #646a78; }
+    .log-err { color: #f87171; }
+    .log-ok { color: #4ade80; }
+    .log-info { color: #93c5fd; }
+    .log-empty { color: #646a78; }
+
+    .jump-btn {
+      position: absolute;
+      right: 12px;
+      bottom: 10px;
+    }
+
+    /* Reference Modal */
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      z-index: 100;
+      background: rgba(0, 0, 0, 0.72);
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+
+    .modal-box {
+      width: 100%;
+      max-width: 680px;
+      max-height: 88vh;
+      overflow: auto;
+      background: var(--panel);
+      border: 1px solid var(--border-hi);
+      border-radius: var(--radius);
+    }
+
+    .modal-content {
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .ref-cell {
+      background: var(--well);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 9px;
+      font-size: 12px;
+      color: var(--text-dim);
+    }
+
+    .ref-cell strong {
+      display: block;
+      color: var(--text);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      margin-bottom: 4px;
+      text-transform: uppercase;
+    }
+
+    .pin-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+
+    .pin-table th, .pin-table td {
+      padding: 6px 8px;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .pin-table th {
+      font-family: var(--font-mono);
+      font-size: 10px;
+      text-transform: uppercase;
+      color: var(--text-mute);
+    }
+
+    /* Responsive */
+    @media (max-width: 1040px) {
+      .layout { grid-template-columns: 1fr; }
+      #logs { height: 240px; }
+    }
+
+    @media (max-width: 680px) {
+      .topbar { height: auto; padding: 8px 10px; flex-wrap: wrap; }
+      .channel-tag { display: none; }
+      .ref-grid { grid-template-columns: 1fr; }
+      .steer-top { grid-template-columns: 1fr; }
+    }
   </style>
 </head>
 <body>
-  <h1>Главный двигатель</h1>
-  <p id="status" role="status">Ожидание ESP32…</p>
-  <form id="pulse-form">
-    <label for="pulse">currentPulseUs, мкс</label>
-    <input id="pulse" type="number" inputmode="numeric" min="1320" max="1480" step="1" value="1400" aria-describedby="pulse-hint" required>
-    <button id="apply" disabled>Применить</button>
-  </form>
-  <p id="pulse-hint"><strong>1320 мкс</strong> — предел вперёд · <strong>1400 мкс</strong> — нейтраль · <strong>1480 мкс</strong> — предел назад. Для первых проб можно ввести 1395 или 1405 мкс.</p>
-  <div class="buttons">
-    <button id="forward" disabled>Вперёд (W)</button>
-    <button id="reverse" disabled>Назад (S)</button>
-    <button id="stop">Стоп (X)</button>
-  </div>
-  <p id="message" role="status"></p>
-  <section aria-labelledby="servo-heading">
-    <h2 id="servo-heading">Сервоприводы</h2>
-    <p id="servo-status" role="status">Нужна прошивка ESP32_RobotDebug и связь с платой.</p>
-    <h3>Переднее рулевое серво (GPIO23)</h3>
-    <form id="front-form">
-      <label for="front-percent">Положение, %</label>
-      <input id="front-percent" type="number" inputmode="numeric" min="0" max="100" step="1" value="50" aria-describedby="front-calibration" required disabled>
-      <button disabled>Применить</button>
-    </form>
-    <div id="front-presets" class="buttons">
-      <button type="button" data-percent="0" disabled>Вправо</button>
-      <button type="button" data-percent="50" disabled>Прямо</button>
-      <button type="button" data-percent="100" disabled>Влево</button>
-      <output id="front-status" for="front-percent">—</output>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span>PHONEPILOT</span>
+      </div>
+      <span class="sep" aria-hidden="true"></span>
+      <div id="status-pill" class="link-state is-offline" role="status" aria-live="polite">
+        <span class="led" aria-hidden="true"></span>
+        <span id="status">Очікування ESP32…</span>
+      </div>
+      <span id="transport-label" class="channel-tag">Канал: немає зв’язку</span>
     </div>
-    <p id="front-calibration"><strong>0% · 2150 мкс</strong> — крайнее правое · <strong>50% · 1750 мкс</strong> — примерно прямо · <strong>100% · 1250 мкс</strong> — крайнее левое.</p>
-    <div id="front-legacy" class="buttons servo-control" data-channel="0" role="group" aria-label="GPIO23 в градусах" hidden>
-      <span>GPIO23, управление в градусах</span>
-      <button type="button" data-direction="-1" aria-label="Уменьшить угол GPIO23" disabled>◀ −</button>
-      <button type="button" data-direction="1" aria-label="Увеличить угол GPIO23" disabled>+ ▶</button>
-      <output>—</output>
+    <div class="topbar-right">
+      <button id="guide-open" type="button" class="btn">Довідка / Піни</button>
+      <button id="theme-toggle" type="button" class="btn" title="Перемкнути тему">Світла</button>
+      <button id="header-stop" type="button" class="btn btn-stop" title="Аварійна зупинка двигуна (X)">
+        <span>СТОП</span>
+        <span class="kbd">X</span>
+      </button>
     </div>
-    <label for="servo-step">Шаг рулевого серво в градусах, °</label>
-    <input id="servo-step" type="number" min="1" max="180" step="1" value="5" required>
-    <div class="buttons servo-control" data-channel="1" role="group" aria-label="Правое колесо">
-      <span>Правое колесо (GPIO25)</span>
-      <button type="button" data-direction="-1" aria-label="Уменьшить угол правого колеса" disabled>◀ −</button>
-      <button type="button" data-direction="1" aria-label="Увеличить угол правого колеса" disabled>+ ▶</button>
-      <output>—</output>
+  </header>
+
+  <div id="message" role="status" aria-live="assertive"></div>
+
+  <main class="layout">
+    <!-- Left Column: Phone Camera FPV Monitor + Serial Log -->
+    <div class="stage-col">
+      <!-- Phone Camera Module -->
+      <section class="module" aria-labelledby="cam-feed-heading">
+        <div class="mod-head">
+          <h2 id="cam-feed-heading" class="mod-title">
+            <span>Камера телефона</span>
+            <span class="mod-pin">FPV / MJPEG / WebCam</span>
+          </h2>
+          <span id="cam-feed-state" class="mod-readout">НЕМАЄ СИГНАЛУ</span>
+        </div>
+
+        <div id="cam-viewport" class="cam-viewport">
+          <img id="cam-img" class="cam-media" alt="Відеопотік із камери телефона" hidden>
+          <video id="cam-video" class="cam-media" autoplay playsinline muted hidden></video>
+
+          <div id="cam-standby" class="cam-standby">
+            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" opacity="0.65">
+              <path d="M23 7l-7 5 7 5V7z"/>
+              <rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+            </svg>
+            <div class="cam-standby-title">Місце для відеопотоку з камери телефона</div>
+            <div class="cam-standby-sub">
+              Вкажи адресу відеопотоку з телефона в локальній мережі (наприклад, IP Webcam <code>http://192.168.1.42:8080/video</code> або DroidCam <code>http://192.168.1.42:4747/video</code>), або ввімкни локальну камеру ПК для перевірки.
+            </div>
+          </div>
+
+          <!-- Toggleable Tactical HUD -->
+          <div id="cam-hud" class="cam-hud">
+            <svg id="hud-guides" class="hud-guides" viewBox="0 0 640 360" preserveAspectRatio="none" aria-hidden="true">
+              <!-- Center crosshair (shown only when video feed is live) -->
+              <g id="hud-crosshair" hidden>
+                <line x1="308" y1="180" x2="316" y2="180" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+                <line x1="324" y1="180" x2="332" y2="180" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+                <line x1="320" y1="168" x2="320" y2="176" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+                <line x1="320" y1="184" x2="320" y2="192" stroke="rgba(255,255,255,0.45)" stroke-width="1"/>
+              </g>
+              <!-- Dynamic wheel trajectory guide lines -->
+              <path id="guide-left" d="M 185 356 Q 210 290 245 258" fill="none" stroke="rgba(245, 158, 11, 0.55)" stroke-width="2" stroke-dasharray="6 4"/>
+              <path id="guide-right" d="M 455 356 Q 430 290 395 258" fill="none" stroke="rgba(245, 158, 11, 0.55)" stroke-width="2" stroke-dasharray="6 4"/>
+            </svg>
+
+            <div class="hud-top">
+              <div class="hud-chip">
+                <span id="hud-cam-dot" class="hud-dot"></span>
+                <span id="hud-cam-label">CAM STANDBY</span>
+              </div>
+              <div class="hud-chip">
+                <span id="hud-motor">PWM: 1400 мкс</span>
+                <span>|</span>
+                <span id="hud-steer">КЕРМО: 50%</span>
+                <span>|</span>
+                <span id="hud-pan">КАМ: 90°</span>
+              </div>
+            </div>
+
+            <div class="hud-bottom">
+              <div class="hud-chip" id="hud-link">ESP32: OFFLINE</div>
+              <div class="hud-chip" id="hud-rot-label">ROT: 0°</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cam-bar">
+          <input id="cam-url" class="cam-url-input" type="url" placeholder="URL потоку телефона, напр. http://192.168.1.42:8080/video" aria-label="URL відеопотоку телефона">
+          <div class="cam-tools">
+            <button id="cam-connect" type="button" class="btn btn-xs btn-accent">Підключити</button>
+            <button id="cam-local" type="button" class="btn btn-xs" title="Підключити локальну камеру браузера для перевірки">Вебкамера</button>
+            <button id="cam-stop-feed" type="button" class="btn btn-xs" disabled>Вимк.</button>
+            <button id="cam-rotate" type="button" class="btn btn-xs" title="Повернути зображення на 90°">↻ 90°</button>
+            <button id="cam-mirror" type="button" class="btn btn-xs" title="Віддзеркалити по горизонталі">⇄ Дзеркало</button>
+            <button id="cam-hud-toggle" type="button" class="btn btn-xs btn-active" title="Сховати або показати HUD та лінії траєкторії">HUD</button>
+            <button id="cam-snap" type="button" class="btn btn-xs" disabled title="Зберегти стоп-кадр PNG">Кадр</button>
+            <button id="cam-full" type="button" class="btn btn-xs" title="На весь екран">⛶</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Serial Console / ESP32 Logs -->
+      <section class="module" aria-labelledby="logs-heading">
+        <div class="mod-head">
+          <h2 id="logs-heading" class="mod-title">
+            <span>Журнал ESP32</span>
+            <span class="mod-pin">Serial / Telemetry</span>
+          </h2>
+          <span id="logs-count" class="mod-readout">0 / 400</span>
+        </div>
+
+        <div class="term-bar">
+          <div class="row" id="log-filters" role="group" aria-label="Фільтр логів">
+            <button type="button" class="btn btn-xs btn-active" data-filter="all">Усі</button>
+            <button type="button" class="btn btn-xs" data-filter="error">Помилки</button>
+            <button type="button" class="btn btn-xs" data-filter="pwm">PWM</button>
+            <button type="button" class="btn btn-xs" data-filter="link">Зв’язок</button>
+            <input id="logs-search" class="term-search" type="search" placeholder="Фільтр…" aria-label="Пошук по журналу">
+          </div>
+          <div class="row">
+            <span id="logs-message" role="status" class="mono" style="font-size: 11px; color: var(--accent);"></span>
+            <button id="logs-pause" type="button" class="btn btn-xs" aria-controls="logs">Пауза</button>
+            <button id="logs-copy" type="button" class="btn btn-xs" aria-controls="logs" disabled>Копіювати</button>
+            <button id="logs-clear" type="button" class="btn btn-xs" aria-controls="logs" disabled>Очистити</button>
+          </div>
+        </div>
+
+        <div class="term-wrap">
+          <pre id="logs" tabindex="0"><span class="log-empty">Очікування повідомлень від сервера та ESP32…</span></pre>
+          <button id="logs-jump" type="button" class="btn btn-xs btn-accent jump-btn" hidden>↓ Донизу</button>
+        </div>
+      </section>
     </div>
-    <div id="camera-angle" class="buttons servo-control" data-channel="2" role="group" aria-label="Камера">
-      <span>Камера (GPIO18)</span>
-      <label for="camera-step">Шаг камеры, °</label>
-      <input id="camera-step" type="number" min="1" max="180" step="1" value="5" required>
-      <button type="button" data-direction="-1" disabled>◀ Влево</button>
-      <button type="button" data-direction="1" disabled>Вправо ▶</button>
-      <output>—</output>
-    </div>
-    <div id="camera-rotation" hidden>
-      <h2>Камера 360° (GPIO18)</h2>
-      <label for="camera-speed">Скорость, %</label>
-      <input id="camera-speed" type="number" min="1" max="100" step="1" value="25" required>
-      <div class="buttons">
-        <button id="camera-left" type="button" disabled>Влево</button>
-        <button id="camera-right" type="button" disabled>Вправо</button>
-        <button id="camera-stop" type="button">Стоп камеры</button>
-        <output id="camera-status">—</output>
+
+    <!-- Right Column: Hardware Control Rack -->
+    <aside class="rack-col" aria-label="Пульт приводів">
+      <!-- Module 1: Main Motor -->
+      <section class="module" aria-labelledby="motor-heading">
+        <div class="mod-head">
+          <h1 id="motor-heading" class="mod-title">
+            <span>Головний двигун</span>
+            <span class="mod-pin">GPIO19 · WP-1060</span>
+          </h1>
+          <span id="motor-readout" class="mod-readout">— мкс</span>
+        </div>
+
+        <div class="mod-body">
+          <div class="scale-box">
+            <div class="scale-labels">
+              <span>1320 ВПЕРЕД</span>
+              <span id="motor-state-label">НЕЙТРАЛЬ 1400</span>
+              <span>НАЗАД 1480</span>
+            </div>
+            <div class="scale-track" aria-hidden="true">
+              <div class="scale-center"></div>
+              <div id="throttle-fill" class="scale-bar" style="left: 50%; width: 0%;"></div>
+              <div id="throttle-marker" class="scale-pin" style="left: 50%;"></div>
+            </div>
+          </div>
+
+          <div class="drive-grid">
+            <button id="forward" type="button" class="btn btn-lg" disabled title="Вперед (W або ↑)">
+              <span>▲ Вперед</span>
+              <span class="kbd">W/↑</span>
+            </button>
+            <button id="stop" type="button" class="btn btn-lg btn-stop" title="Стоп (X або Пробіл)">
+              <span>■ Стоп</span>
+              <span class="kbd">X</span>
+            </button>
+            <button id="reverse" type="button" class="btn btn-lg" disabled title="Назад (S або ↓)">
+              <span>▼ Назад</span>
+              <span class="kbd">S/↓</span>
+            </button>
+          </div>
+
+          <div class="row-between" style="background: var(--well); border: 1px solid var(--border); border-radius: var(--radius); padding: 5px 8px;">
+            <span class="label-dim mono" style="font-size: 10.5px;">WASD / ↑↓←→:</span>
+            <div class="row" id="key-mode-toggle" role="group" aria-label="Режим клавіатури">
+              <button type="button" class="btn btn-xs btn-active" data-keymode="hold" title="Їде й повертає, поки утримуєш клавішу">Утримання</button>
+              <button type="button" class="btn btn-xs" data-keymode="latch" title="Одне натискання фіксує команду до натискання Стоп (X)">Фіксація</button>
+            </div>
+          </div>
+
+          <form id="pulse-form" class="row">
+            <label for="pulse" class="label-dim">мкс:</label>
+            <input id="pulse" class="field field-num" type="number" inputmode="numeric" min="1320" max="1480" step="1" value="1400" aria-describedby="pulse-hint" required>
+            <div style="flex: 1; min-width: 90px;">
+              <input id="pulse-slider" type="range" min="1320" max="1480" step="1" value="1400" aria-label="Вибір імпульсу">
+            </div>
+            <button id="apply" type="submit" class="btn btn-accent" disabled>Застосувати</button>
+          </form>
+
+          <div class="probe-row" id="motor-probes">
+            <span class="label-dim" style="margin-right: 2px;">Проба:</span>
+            <button type="button" class="btn btn-xs mono" data-pulse="1380" disabled>1380</button>
+            <button type="button" class="btn btn-xs mono" data-pulse="1395" disabled>1395</button>
+            <button type="button" class="btn btn-xs mono" data-pulse="1400">1400</button>
+            <button type="button" class="btn btn-xs mono" data-pulse="1405" disabled>1405</button>
+            <button type="button" class="btn btn-xs mono" data-pulse="1420" disabled>1420</button>
+          </div>
+
+          <div id="pulse-hint" class="hint-line">
+            Скидання в <strong>1400 мкс</strong> при згортанні вкладки або таймауті 1,2 с.
+          </div>
+        </div>
+      </section>
+
+      <!-- Module 2: Steering Servos -->
+      <section class="module" aria-labelledby="servo-heading">
+        <div class="mod-head">
+          <h2 id="servo-heading" class="mod-title">
+            <span>Рульове керування</span>
+            <span class="mod-pin">GPIO23 / GPIO25</span>
+          </h2>
+          <output id="front-status" class="mod-readout" for="front-percent">—</output>
+        </div>
+
+        <div class="mod-body">
+          <div id="servo-status" class="hint-line" role="status">Потрібна прошивка ESP32_RobotDebug і зв’язок із платою.</div>
+
+          <div class="steer-top">
+            <div class="axle-box">
+              <svg class="axle-svg" viewBox="0 0 88 54" aria-hidden="true">
+                <line x1="18" y1="27" x2="70" y2="27" stroke="var(--border-hi)" stroke-width="2.5"/>
+                <circle cx="44" cy="27" r="3" fill="var(--accent)"/>
+                <g id="wheel-left" class="wheel-group" transform="rotate(0 18 27)">
+                  <rect x="12" y="12" width="12" height="30" rx="2" fill="var(--control)" stroke="var(--text)" stroke-width="1.6"/>
+                </g>
+                <g id="wheel-right" class="wheel-group" transform="rotate(0 70 27)">
+                  <rect x="64" y="12" width="12" height="30" rx="2" fill="var(--control)" stroke="var(--text)" stroke-width="1.6"/>
+                </g>
+              </svg>
+              <span id="front-us-readout" class="mono" style="font-size: 10px; color: var(--text-dim);">1750 мкс</span>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 7px;">
+              <div>
+                <input id="front-slider" type="range" min="-50" max="50" step="1" value="0" aria-label="Положення переднього рульового" disabled>
+                <div class="scale-labels" style="margin-top: 3px;">
+                  <span>◀ 100%</span>
+                  <span>50%</span>
+                  <span>0% ▶</span>
+                </div>
+              </div>
+              <div id="front-presets" class="btn-group-3">
+                <button type="button" class="btn btn-xs" data-percent="100" disabled title="Ліворуч (A або ←)">◀ <span class="kbd">A/←</span></button>
+                <button type="button" class="btn btn-xs" data-percent="50" disabled title="Прямо (C)">Прямо <span class="kbd">C</span></button>
+                <button type="button" class="btn btn-xs" data-percent="0" disabled title="Праворуч (D або →)"><span class="kbd">D/→</span> ▶</button>
+              </div>
+            </div>
+          </div>
+
+          <form id="front-form" class="row">
+            <label for="front-percent" class="label-dim">GPIO23, %:</label>
+            <input id="front-percent" class="field field-num" type="number" inputmode="numeric" min="0" max="100" step="1" value="50" aria-describedby="front-calibration" required disabled>
+            <button type="submit" class="btn btn-accent" disabled>Застосувати</button>
+          </form>
+
+          <div id="front-calibration" class="hint-line">
+            <strong>0%</strong>=2150 мкс (праворуч) · <strong>50%</strong>=1750 мкс (прямо) · <strong>100%</strong>=1250 мкс (ліворуч).
+          </div>
+
+          <!-- Legacy GPIO23 degrees fallback -->
+          <div id="front-legacy" class="sub-block servo-control" data-channel="0" role="group" aria-label="GPIO23 у градусах" hidden>
+            <div class="row-between">
+              <span class="label-dim mono">GPIO23 (градуси)</span>
+              <output class="mod-readout">—</output>
+            </div>
+            <div class="row">
+              <button type="button" class="btn btn-xs" data-direction="-1" aria-label="Зменшити кут GPIO23" disabled>◀ −</button>
+              <button type="button" class="btn btn-xs" data-direction="1" aria-label="Збільшити кут GPIO23" disabled>+ ▶</button>
+            </div>
+          </div>
+
+          <!-- Second Steering Output (GPIO25) -->
+          <div class="sub-block servo-control" data-channel="1" role="group" aria-label="Праве колесо">
+            <div class="row-between">
+              <span class="label-dim mono">ПРАВЕ КОЛЕСО · GPIO25</span>
+              <output class="mod-readout">Недоступний</output>
+            </div>
+            <div class="row-between">
+              <div class="row">
+                <label for="servo-step" class="label-dim">Крок °:</label>
+                <input id="servo-step" class="field field-num" style="width: 56px; height: 26px;" type="number" min="1" max="180" step="1" value="5" required>
+              </div>
+              <div class="row">
+                <button type="button" class="btn btn-xs" data-direction="-1" aria-label="Зменшити кут правого колеса" disabled>◀ −</button>
+                <button type="button" class="btn btn-xs" data-center="90" disabled>90°</button>
+                <button type="button" class="btn btn-xs" data-direction="1" aria-label="Збільшити кут правого колеса" disabled>+ ▶</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Module 3: Camera Servo -->
+      <section class="module" aria-labelledby="camera-heading">
+        <div class="mod-head">
+          <h2 id="camera-heading" class="mod-title">
+            <span>Поворот камери</span>
+            <span class="mod-pin">GPIO18 · MG995</span>
+          </h2>
+          <span id="camera-head-readout" class="mod-readout">—</span>
+        </div>
+
+        <div class="mod-body">
+          <div id="camera-angle" class="servo-control" data-channel="2" role="group" aria-label="Камера" style="display: flex; flex-direction: column; gap: 9px;">
+            <div class="scale-box">
+              <div class="scale-labels">
+                <span>0°</span>
+                <output class="mono" style="color: var(--text);">Недоступний</output>
+                <span>180°</span>
+              </div>
+              <div class="pan-track" aria-hidden="true">
+                <div id="camera-pan-needle" class="pan-needle" style="left: 50%;"></div>
+              </div>
+            </div>
+
+            <div class="row-between">
+              <div class="row">
+                <label for="camera-step" class="label-dim">Крок °:</label>
+                <input id="camera-step" class="field field-num" style="width: 56px; height: 26px;" type="number" min="1" max="180" step="1" value="5" required>
+              </div>
+              <div class="row">
+                <button type="button" class="btn btn-xs mono" data-step="5">5°</button>
+                <button type="button" class="btn btn-xs mono" data-step="15">15°</button>
+                <button type="button" class="btn btn-xs mono" data-step="30">30°</button>
+              </div>
+            </div>
+
+            <div class="btn-group-3">
+              <button type="button" class="btn" data-direction="-1" disabled title="Повернути камеру ліворуч (Q)">◀ <span class="kbd">Q</span></button>
+              <button type="button" class="btn" data-center="90" disabled>Центр 90°</button>
+              <button type="button" class="btn" data-direction="1" disabled title="Повернути камеру праворуч (E)"><span class="kbd">E</span> ▶</button>
+            </div>
+          </div>
+
+          <div id="camera-rotation" hidden style="display: flex; flex-direction: column; gap: 9px;">
+            <div class="row-between">
+              <span class="label-dim mono">РЕЖИМ 360°</span>
+              <output id="camera-status" class="mod-readout">Недоступна</output>
+            </div>
+            <div class="row">
+              <label for="camera-speed" class="label-dim">Швидк. %:</label>
+              <input id="camera-speed" class="field field-num" style="width: 64px; height: 26px;" type="number" min="1" max="100" step="1" value="25" required>
+              <div style="flex: 1;">
+                <input id="camera-speed-slider" type="range" min="1" max="100" step="1" value="25" aria-label="Швидкість обертання камери">
+              </div>
+            </div>
+            <div class="btn-group-3">
+              <button id="camera-left" type="button" class="btn" disabled>◀ Ліворуч</button>
+              <button id="camera-stop" type="button" class="btn btn-stop">Стоп</button>
+              <button id="camera-right" type="button" class="btn" disabled>Праворуч ▶</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <!-- Reference Modal -->
+  <div id="guide-modal" class="modal-bg" role="dialog" aria-modal="true" aria-labelledby="guide-title" hidden>
+    <div class="modal-box">
+      <div class="mod-head">
+        <h2 id="guide-title" class="mod-title">Підключення та розпіновка ESP32</h2>
+        <button id="guide-close" type="button" class="btn btn-xs" aria-label="Закрити">✕ Закрити</button>
+      </div>
+      <div class="modal-content">
+        <div class="ref-grid">
+          <div class="ref-cell">
+            <strong>1. Телефон-міст (Wi-Fi + BT)</strong>
+            З’єднай <code>PhonePilot-MotorDebug</code> на телефоні, відкрий PhonePilot Bridge, введи IPv4 ПК та натисни «Підключити». На ПК запусти <code>start.bat</code>.
+          </div>
+          <div class="ref-cell">
+            <strong>2. Прямий Wi-Fi</strong>
+            Заповни <code>wifi_config.local.h</code> (SSID 2.4 ГГц, пароль, URL ПК, <code>DEBUG_BOARD_KEY</code>) і запусти <code>start.bat</code>.
+          </div>
+          <div class="ref-cell">
+            <strong>3. Bluetooth COM</strong>
+            Додай <code>#define DEBUG_BLUETOOTH</code>, знайди вихідний COM-порт у Windows і запусти <code>start-bluetooth.bat</code>.
+          </div>
+        </div>
+
+        <table class="pin-table">
+          <thead>
+            <tr>
+              <th>Канал</th>
+              <th>Пін ESP32</th>
+              <th>Параметри сигналу</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Головний двигун WP-1060</td>
+              <td class="mono">GPIO19</td>
+              <td class="mono">100 Гц · 1320–1480 мкс (нейтраль 1400)</td>
+            </tr>
+            <tr>
+              <td>Переднє рульове серво</td>
+              <td class="mono">GPIO23</td>
+              <td class="mono">50 Гц · 0%=2150 / 50%=1750 / 100%=1250 мкс</td>
+            </tr>
+            <tr>
+              <td>Праве колесо (2-ге рульове)</td>
+              <td class="mono">GPIO25</td>
+              <td class="mono">50 Гц · 0–180°</td>
+            </tr>
+            <tr>
+              <td>Серво камери MG995</td>
+              <td class="mono">GPIO18</td>
+              <td class="mono">50 Гц · 0–180° або 360°</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="hint-line">
+          <strong>Камера телефона:</strong> у поле під відеовікном можна вставити будь-який MJPEG-потік з Android-додатка (наприклад, <code>IP Webcam</code>: <code>http://IP:8080/video</code>).<br>
+          <strong>Клавіатура:</strong> <strong>W / ↑</strong> вперед · <strong>S / ↓</strong> назад · <strong>A / ←</strong> кермо ліворуч · <strong>D / →</strong> кермо праворуч · <strong>C</strong> кермо прямо · <strong>Q / E</strong> поворот камери · <strong>X / Пробіл</strong> стоп.
+        </div>
       </div>
     </div>
-  </section>
-  <h2>Журнал ESP32</h2>
-  <div class="buttons">
-    <button id="logs-pause" type="button" aria-controls="logs">Пауза</button>
-    <button id="logs-copy" type="button" aria-controls="logs" disabled>Копировать журнал</button>
-    <span id="logs-message" role="status"></span>
   </div>
-  <pre id="logs" tabindex="0"></pre>
+
 <script>
   const el = id => document.getElementById(id);
   const servoControls = [...document.querySelectorAll('.servo-control')];
   let servoCommands = Promise.resolve();
   let cameraMode = false, cameraLease = 0, cameraQueued = null;
   let cameraSending = false, cameraRenewing = false;
-  let state = { forward: 1320, neutral: 1400, reverse: 1480, ready: false };
+  let state = { forward: 1320, neutral: 1400, reverse: 1480, ready: false, online: false, currentPulseUs: 1400, requested: 1400 };
   let cursor = 0, lines = [], lease = 0, queued = null;
-  let logsPaused = false;
+  let logsPaused = false, logFilter = 'all', logQuery = '';
   let sending = false, renewing = false, fetching = false;
+  let detectedTransport = 'немає зв’язку';
+  let frontSliderTimer = null, frontDragging = false;
+
+  // Phone Camera Feed state
+  let camRotation = 0, camMirror = false, camHudVisible = true;
+  let localStream = null, camActiveType = null; // 'url' | 'local' | null
+
   const post = (data, path = '/api/command') => fetch(path, {
-    method: 'POST', headers: {'Content-Type': 'application/json', 'X-PhonePilot': '1'},
-    body: JSON.stringify(data), signal: AbortSignal.timeout(2000)
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-PhonePilot': '1' },
+    body: JSON.stringify(data),
+    signal: AbortSignal.timeout(2000)
   });
+
+  // Theme
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    el('theme-toggle').textContent = theme === 'dark' ? 'Світла' : 'Темна';
+    try { localStorage.setItem('phonepilot-theme', theme); } catch {}
+  }
+  try {
+    const t = localStorage.getItem('phonepilot-theme');
+    if (t === 'light' || t === 'dark') applyTheme(t);
+  } catch {}
+  el('theme-toggle').onclick = () => {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  };
+
+  // Modal
+  el('guide-open').onclick = () => { el('guide-modal').hidden = false; };
+  el('guide-close').onclick = () => { el('guide-modal').hidden = true; };
+  el('guide-modal').addEventListener('click', event => {
+    if (event.target === el('guide-modal')) el('guide-modal').hidden = true;
+  });
+
+  // Phone Camera Feed Logic
+  try {
+    const savedUrl = localStorage.getItem('phonepilot-cam-url');
+    if (savedUrl) el('cam-url').value = savedUrl;
+  } catch {}
+
+  function applyCamTransform() {
+    const scaleX = camMirror ? -1 : 1;
+    const t = `rotate(${camRotation}deg) scaleX(${scaleX})`;
+    el('cam-img').style.transform = t;
+    el('cam-video').style.transform = t;
+    el('hud-rot-label').textContent = `ROT: ${camRotation}°` + (camMirror ? ' MIRROR' : '');
+    el('cam-mirror').classList.toggle('btn-active', camMirror);
+  }
+
+  function setCamUIState(mode, label) {
+    camActiveType = mode;
+    const active = mode !== null;
+    el('cam-standby').hidden = active;
+    el('hud-crosshair').hidden = !active;
+    el('cam-stop-feed').disabled = !active;
+    el('cam-snap').disabled = !active;
+    el('cam-feed-state').textContent = label;
+    el('cam-feed-state').className = 'mod-readout' + (active ? ' is-ok' : '');
+    el('hud-cam-dot').classList.toggle('live', active);
+    el('hud-cam-label').textContent = active ? label : 'CAM STANDBY';
+  }
+
+  function stopCameraFeed() {
+    if (localStream) {
+      for (const track of localStream.getTracks()) track.stop();
+      localStream = null;
+    }
+    el('cam-video').srcObject = null;
+    el('cam-video').hidden = true;
+    el('cam-img').removeAttribute('src');
+    el('cam-img').hidden = true;
+    setCamUIState(null, 'НЕМАЄ СИГНАЛУ');
+  }
+
+  function connectCameraUrl() {
+    const url = el('cam-url').value.trim();
+    if (!url) {
+      el('cam-url').focus();
+      return;
+    }
+    stopCameraFeed();
+    try { localStorage.setItem('phonepilot-cam-url', url); } catch {}
+    const img = el('cam-img');
+    img.hidden = false;
+    setCamUIState('url', 'ПІДКЛЮЧЕННЯ…');
+    el('cam-feed-state').className = 'mod-readout is-warn';
+    img.onload = () => {
+      if (camActiveType === 'url') setCamUIState('url', 'LIVE · ПОТІК ТЕЛЕФОНА');
+    };
+    img.onerror = () => {
+      if (camActiveType === 'url') {
+        img.hidden = true;
+        setCamUIState(null, 'ПОМИЛКА ПОТОКУ');
+        el('cam-feed-state').className = 'mod-readout is-warn';
+        el('message').textContent = 'Не вдалося відкрити відеопотік за адресою: ' + url;
+      }
+    };
+    img.src = url;
+  }
+
+  async function connectLocalWebcam() {
+    stopCameraFeed();
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      el('message').textContent = 'Браузер не підтримує доступ до локальної камери.';
+      return;
+    }
+    try {
+      localStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+      const video = el('cam-video');
+      video.srcObject = localStream;
+      video.hidden = false;
+      setCamUIState('local', 'LIVE · ВЕБКАМЕРА');
+      el('message').textContent = '';
+    } catch (err) {
+      el('message').textContent = 'Немає доступу до локальної камери: ' + err.message;
+    }
+  }
+
+  el('cam-connect').onclick = connectCameraUrl;
+  el('cam-url').addEventListener('keydown', e => { if (e.key === 'Enter') connectCameraUrl(); });
+  el('cam-local').onclick = connectLocalWebcam;
+  el('cam-stop-feed').onclick = stopCameraFeed;
+  el('cam-rotate').onclick = () => { camRotation = (camRotation + 90) % 360; applyCamTransform(); };
+  el('cam-mirror').onclick = () => { camMirror = !camMirror; applyCamTransform(); };
+  el('cam-hud-toggle').onclick = () => {
+    camHudVisible = !camHudVisible;
+    el('cam-hud').hidden = !camHudVisible;
+    el('cam-hud-toggle').classList.toggle('btn-active', camHudVisible);
+  };
+  el('cam-full').onclick = () => {
+    const vp = el('cam-viewport');
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    else vp.requestFullscreen?.().catch(() => {});
+  };
+  el('cam-snap').onclick = () => {
+    const srcEl = camActiveType === 'local' ? el('cam-video') : el('cam-img');
+    const w = srcEl.videoWidth || srcEl.naturalWidth;
+    const h = srcEl.videoHeight || srcEl.naturalHeight;
+    if (!w || !h) return;
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      canvas.getContext('2d').drawImage(srcEl, 0, 0, w, h);
+      const a = document.createElement('a');
+      a.download = `phonepilot-${Date.now()}.png`;
+      a.href = canvas.toDataURL('image/png');
+      a.click();
+    } catch {
+      el('message').textContent = 'Знімок недоступний через CORS-обмеження джерела відеопотоку.';
+    }
+  };
+
+  function frontPulseUs(percent) {
+    if (percent <= 50) return Math.round(2150 - (2150 - 1750) * percent / 50);
+    return Math.round(1750 - (1750 - 1250) * (percent - 50) / 50);
+  }
+
+  function updateSteeringVisual(percent) {
+    const n = Number(percent);
+    const clamped = Math.max(0, Math.min(100, Number.isFinite(n) ? n : 50));
+    const angle = ((50 - clamped) / 50) * 32;
+    el('wheel-left').setAttribute('transform', `rotate(${angle.toFixed(1)} 18 27)`);
+    el('wheel-right').setAttribute('transform', `rotate(${angle.toFixed(1)} 70 27)`);
+    el('front-us-readout').textContent = `${frontPulseUs(clamped)} мкс`;
+    el('hud-steer').textContent = `КЕРМО: ${clamped}%`;
+
+    // Curve HUD steering guides in camera viewport: 100% bends left, 0% bends right
+    const shift = ((50 - clamped) / 50) * 85;
+    const lxEnd = 245 + shift;
+    const rxEnd = 395 + shift;
+    el('guide-left').setAttribute('d', `M 185 356 Q ${(210 + shift * 0.4).toFixed(0)} 290 ${lxEnd.toFixed(0)} 258`);
+    el('guide-right').setAttribute('d', `M 455 356 Q ${(430 + shift * 0.4).toFixed(0)} 290 ${rxEnd.toFixed(0)} 258`);
+  }
+
+  function updateCameraVisual(angle) {
+    const n = Number(angle);
+    const clamped = Math.max(0, Math.min(180, Number.isFinite(n) ? n : 90));
+    el('camera-pan-needle').style.left = ((clamped / 180) * 100).toFixed(1) + '%';
+    el('hud-pan').textContent = `КАМ: ${clamped}°`;
+  }
+
+  function updateMotorVisuals() {
+    const min = state.forward ?? 1320;
+    const neutral = state.neutral ?? 1400;
+    const max = state.reverse ?? 1480;
+    const actual = state.currentPulseUs ?? neutral;
+    const req = state.requested ?? neutral;
+
+    const pct = Math.max(0, Math.min(100, ((actual - min) / (max - min)) * 100));
+    const centerPct = ((neutral - min) / (max - min)) * 100;
+    const fill = el('throttle-fill');
+    el('throttle-marker').style.left = pct.toFixed(1) + '%';
+
+    if (actual < neutral) {
+      fill.style.left = pct.toFixed(1) + '%';
+      fill.style.width = (centerPct - pct).toFixed(1) + '%';
+      fill.style.background = 'var(--ok)';
+    } else if (actual > neutral) {
+      fill.style.left = centerPct.toFixed(1) + '%';
+      fill.style.width = (pct - centerPct).toFixed(1) + '%';
+      fill.style.background = 'var(--warn)';
+    } else {
+      fill.style.left = centerPct.toFixed(1) + '%';
+      fill.style.width = '0%';
+    }
+
+    el('motor-readout').textContent = state.online ? `${actual} мкс` : '— мкс';
+    el('motor-readout').className = 'mod-readout' + (state.ready ? ' is-ok' : '');
+    el('hud-motor').textContent = state.online ? `PWM: ${actual} мкс` : 'PWM: ---';
+    el('hud-link').textContent = state.ready
+      ? `ESP32: READY · ${detectedTransport}`
+      : state.online ? 'ESP32: INIT' : 'ESP32: OFFLINE';
+
+    if (!state.ready) {
+      el('motor-state-label').textContent = state.online ? 'ІНІЦІАЛІЗАЦІЯ' : 'НЕМАЄ ЗВ’ЯЗКУ';
+    } else if (actual < neutral) {
+      el('motor-state-label').textContent = lease ? 'ВПЕРЕД · УТРИМАННЯ' : 'ВПЕРЕД';
+    } else if (actual > neutral) {
+      el('motor-state-label').textContent = lease ? 'НАЗАД · УТРИМАННЯ' : 'НАЗАД';
+    } else {
+      el('motor-state-label').textContent = req !== actual ? `ЦІЛЬ ${req} мкс` : 'НЕЙТРАЛЬ 1400';
+    }
+
+    el('forward').classList.toggle('btn-active', Boolean(state.ready && req < neutral));
+    el('reverse').classList.toggle('btn-active', Boolean(state.ready && req > neutral));
+  }
+
+  function detectTransportFromLogs(entries) {
+    for (const entry of entries) {
+      const m = entry.text.match(/ESP32 (?:подключена|підключена) \((.+)\)/);
+      if (m) {
+        const info = m[1];
+        if (info.includes('Телефон')) detectedTransport = 'Телефон (Wi-Fi + BT)';
+        else if (info.includes('Bluetooth')) detectedTransport = info;
+        else detectedTransport = 'Wi-Fi ' + info.split(':')[0];
+      }
+    }
+    el('transport-label').textContent = state.online ? 'Канал: ' + detectedTransport : 'Канал: немає зв’язку';
+  }
 
   function renderServos() {
     const servos = state.servos;
     const frontMode = Number.isInteger(servos?.frontPercent);
     const frontReady = Boolean(frontMode && state.ready && (servos.mask & 1));
-    for (const control of document.querySelectorAll('#front-form input, #front-form button, #front-presets button')) {
+
+    for (const control of document.querySelectorAll('#front-form input, #front-form button, #front-presets button, #front-slider')) {
       control.disabled = !frontReady;
     }
+
     el('front-legacy').hidden = !servos || frontMode;
     el('front-status').textContent = frontReady
-      ? 'Задано на ESP32: ' + servos.frontPercent + '%'
-      : servos && !frontMode ? 'Для процентов нужна обновлённая прошивка' : 'Недоступно';
+      ? `${servos.frontPercent}%`
+      : servos && !frontMode ? 'Режим °' : '—';
+    el('front-status').className = 'mod-readout' + (frontReady ? ' is-ok' : '');
+
+    if (frontReady) {
+      if (!frontDragging) {
+        el('front-slider').value = String(50 - servos.frontPercent);
+        updateSteeringVisual(servos.frontPercent);
+      }
+      for (const btn of el('front-presets').querySelectorAll('button')) {
+        btn.classList.toggle('btn-active', Number(btn.dataset.percent) === servos.frontPercent);
+      }
+    } else {
+      for (const btn of el('front-presets').querySelectorAll('button')) btn.classList.remove('btn-active');
+    }
+
     if (servos) cameraMode = Number.isInteger(servos.cameraSpeed);
     const cameraReady = Boolean(state.ready && servos && cameraMode && (servos.mask & 4));
     el('camera-angle').hidden = cameraMode;
     el('camera-rotation').hidden = !cameraMode;
     el('camera-left').disabled = !cameraReady;
     el('camera-right').disabled = !cameraReady;
+
     const speed = servos?.cameraSpeed;
     el('camera-status').textContent = cameraReady
-      ? (speed === 0 ? 'Команда: стоп' : (speed < 0 ? 'Влево ' : 'Вправо ') + Math.abs(speed) + '%')
+      ? (speed === 0 ? 'Стоп (0%)' : (speed < 0 ? 'Ліворуч ' : 'Праворуч ') + Math.abs(speed) + '%')
       : 'Недоступна';
+
     el('servo-status').textContent = state.ready && servos
-      ? 'Диапазон платы ' + servos.min + '–' + servos.max + '°.'
-      : 'Нужна прошивка ESP32_RobotDebug и связь с платой.';
+      ? `Серво готові · діапазон кутів ${servos.min}–${servos.max}°`
+      : 'Потрібна прошивка ESP32_RobotDebug і зв’язок із платою.';
+
     for (const control of servoControls) {
       const channel = Number(control.dataset.channel);
       const ready = Boolean(state.ready && servos && (servos.mask & (1 << channel)));
       for (const button of control.querySelectorAll('button')) {
-        button.disabled = !ready || (channel === 2 && cameraMode) || (channel === 0 && frontMode);
+        if (button.dataset.step) continue;
+        const isCenter = button.dataset.center !== undefined;
+        const centerAllowed = !isCenter || (servos && Number(button.dataset.center) >= servos.min && Number(button.dataset.center) <= servos.max);
+        button.disabled = !ready || !centerAllowed || (channel === 2 && cameraMode) || (channel === 0 && frontMode);
       }
-      control.querySelector('output').textContent = ready
-        ? 'Задано на ESP32: ' + servos.angles[channel] + '°'
-        : 'Недоступен';
+      const out = control.querySelector('output');
+      if (out) {
+        out.textContent = ready ? `${servos.angles[channel]}°` : 'Недоступний';
+        if (channel !== 2) out.className = 'mod-readout' + (ready ? ' is-ok' : '');
+      }
+      if (channel === 2 && !cameraMode) {
+        el('camera-head-readout').textContent = ready ? `${servos.angles[2]}°` : '—';
+        el('camera-head-readout').className = 'mod-readout' + (ready ? ' is-ok' : '');
+        if (ready) updateCameraVisual(servos.angles[2]);
+      }
+    }
+
+    if (cameraMode) {
+      el('camera-head-readout').textContent = cameraReady ? `${speed}%` : '—';
+      el('camera-head-readout').className = 'mod-readout' + (cameraReady ? ' is-ok' : '');
+      el('hud-pan').textContent = cameraReady ? `КАМ: ${speed}%` : 'КАМ: ---';
     }
   }
 
@@ -151,7 +1582,7 @@
         const next = cameraQueued;
         cameraQueued = null;
         try {
-          const response = await post({speed: next}, '/api/camera');
+          const response = await post({ speed: next }, '/api/camera');
           if (!response.ok) throw new Error(await response.text());
           const result = await response.json();
           if (cameraQueued === null && !document.hidden) cameraLease = result.lease;
@@ -170,10 +1601,10 @@
     cameraRenewing = true;
     const active = cameraLease;
     try {
-      const response = await post({lease: active}, '/api/camera');
+      const response = await post({ lease: active }, '/api/camera');
       if (!response.ok && cameraLease === active) cameraLease = 0;
     } catch {
-      // The server stops the camera when updates cease.
+      // Server stops camera automatically on timeout.
     } finally {
       cameraRenewing = false;
     }
@@ -186,6 +1617,8 @@
   el('camera-left').onclick = () => rotateCamera(-1);
   el('camera-right').onclick = () => rotateCamera(1);
   el('camera-stop').onclick = () => selectCameraSpeed(0);
+  el('camera-speed').addEventListener('input', () => { el('camera-speed-slider').value = el('camera-speed').value; });
+  el('camera-speed-slider').addEventListener('input', () => { el('camera-speed').value = el('camera-speed-slider').value; });
 
   function sendServoCommand(command) {
     servoCommands = servoCommands.then(async () => {
@@ -201,24 +1634,61 @@
 
   el('front-form').addEventListener('submit', event => {
     event.preventDefault();
-    sendServoCommand({channel: 0, percent: el('front-percent').valueAsNumber});
+    const pct = el('front-percent').valueAsNumber;
+    el('front-slider').value = String(50 - pct);
+    updateSteeringVisual(pct);
+    sendServoCommand({ channel: 0, percent: pct });
   });
+
   for (const button of el('front-presets').querySelectorAll('button')) {
     button.addEventListener('click', () => {
       const percent = Number(button.dataset.percent);
       el('front-percent').value = percent;
-      sendServoCommand({channel: 0, percent});
+      el('front-slider').value = String(50 - percent);
+      updateSteeringVisual(percent);
+      sendServoCommand({ channel: 0, percent });
     });
   }
+
+  el('front-slider').addEventListener('pointerdown', () => { frontDragging = true; });
+  window.addEventListener('pointerup', () => { frontDragging = false; });
+  el('front-slider').addEventListener('input', () => {
+    const percent = 50 - Number(el('front-slider').value);
+    el('front-percent').value = percent;
+    updateSteeringVisual(percent);
+    if (!frontSliderTimer) {
+      frontSliderTimer = setTimeout(() => {
+        frontSliderTimer = null;
+        if (!el('front-slider').disabled) {
+          sendServoCommand({ channel: 0, percent: 50 - Number(el('front-slider').value) });
+        }
+      }, 120);
+    }
+  });
+  el('front-slider').addEventListener('change', () => {
+    frontDragging = false;
+    const percent = 50 - Number(el('front-slider').value);
+    el('front-percent').value = percent;
+    updateSteeringVisual(percent);
+    sendServoCommand({ channel: 0, percent });
+  });
 
   for (const control of servoControls) {
     const channel = Number(control.dataset.channel);
     for (const button of control.querySelectorAll('button')) {
+      if (button.dataset.step) {
+        button.addEventListener('click', () => { el('camera-step').value = button.dataset.step; });
+        continue;
+      }
+      if (button.dataset.center !== undefined) {
+        button.addEventListener('click', () => { sendServoCommand({ channel, angle: Number(button.dataset.center) }); });
+        continue;
+      }
       button.addEventListener('click', () => {
         const input = el(channel === 2 ? 'camera-step' : 'servo-step');
         if (!input.reportValidity()) return;
         const delta = input.valueAsNumber * Number(button.dataset.direction);
-        sendServoCommand({channel, delta});
+        sendServoCommand({ channel, delta });
       });
     }
   }
@@ -229,6 +1699,7 @@
     if (!state.ready && value !== state.neutral) return;
     lease = 0;
     el('pulse').value = value;
+    el('pulse-slider').value = value;
     queued = value;
     sendCommands();
   }
@@ -241,7 +1712,7 @@
         const value = queued;
         queued = null;
         try {
-          const response = await post({currentPulseUs: value});
+          const response = await post({ currentPulseUs: value });
           if (!response.ok) throw new Error(await response.text());
           const result = await response.json();
           if (queued === null && !document.hidden) lease = result.lease;
@@ -260,50 +1731,129 @@
     renewing = true;
     const active = lease;
     try {
-      const response = await post({lease: active});
+      const response = await post({ lease: active });
       if (response.status === 409 && lease === active) {
         lease = 0;
-        el('message').textContent = 'Связь прервалась. Отправь новую команду.';
+        el('message').textContent = 'Зв’язок перервався. Надішли нову команду.';
       }
     } catch {
-      // The server expires the command if updates stop arriving.
+      // Server expires command if updates stop arriving.
     } finally {
       renewing = false;
     }
   }
 
+  el('pulse-slider').addEventListener('input', () => { el('pulse').value = el('pulse-slider').value; });
+  el('pulse').addEventListener('input', () => {
+    const v = el('pulse').valueAsNumber;
+    if (Number.isFinite(v)) el('pulse-slider').value = v;
+  });
+
+  for (const btn of el('motor-probes').querySelectorAll('button')) {
+    btn.addEventListener('click', () => selectPulse(Number(btn.dataset.pulse)));
+  }
+
+  // Logs
+  function matchesLogFilter(text) {
+    if (logFilter === 'error' && !/(error|fail|lost|ошиб|помил|недоступ|прерв|перерв|отклон|відхил)/i.test(text)) return false;
+    if (logFilter === 'pwm' && !/(pwm|pulse|camera|servo|steering|рулев|рульов|керм|камер)/i.test(text)) return false;
+    if (logFilter === 'link' && !/(wi-fi|wifi|bluetooth|подключ|підключ|link|server|телефон|boot)/i.test(text)) return false;
+    if (logQuery && !text.toLowerCase().includes(logQuery)) return false;
+    return true;
+  }
+
+  function classifyLine(text) {
+    if (/(error|fail|lost|ошиб|помил|отклон|відхил)/i.test(text)) return 'log-err';
+    if (/(connected|ready|подключ|підключ|applied)/i.test(text)) return 'log-ok';
+    if (/(pwm|camera|steering|servo|рулев|рульов|керм|камер)/i.test(text)) return 'log-info';
+    return '';
+  }
+
   function renderLogs() {
     const logs = el('logs');
-    const contents = lines.join('\n');
-    if (logs.textContent === contents) return;
-    const follow = logs.scrollHeight - logs.scrollTop - logs.clientHeight < 28;
-    logs.textContent = contents;
-    if (follow) logs.scrollTop = logs.scrollHeight;
-    el('logs-copy').disabled = !contents;
+    const filtered = lines.filter(matchesLogFilter);
+    el('logs-count').textContent = `${filtered.length} / ${lines.length || 0}`;
+    el('logs-copy').disabled = lines.length === 0;
+    el('logs-clear').disabled = lines.length === 0;
+
+    const follow = logs.scrollHeight - logs.scrollTop - logs.clientHeight < 36;
+    const frag = document.createDocumentFragment();
+    if (filtered.length === 0) {
+      const empty = document.createElement('span');
+      empty.className = 'log-empty';
+      empty.textContent = lines.length === 0
+        ? 'Очікування повідомлень від сервера та ESP32…'
+        : 'Немає рядків за вибраним фільтром.';
+      frag.appendChild(empty);
+    } else {
+      for (const text of filtered) {
+        const row = document.createElement('span');
+        row.className = 'log-line ' + classifyLine(text);
+        const match = text.match(/^(\d{2}:\d{2}:\d{2}\s\s)(.*)$/);
+        if (match) {
+          const ts = document.createElement('span');
+          ts.className = 'log-ts';
+          ts.textContent = match[1];
+          row.appendChild(ts);
+          row.appendChild(document.createTextNode(match[2]));
+        } else {
+          row.textContent = text;
+        }
+        frag.appendChild(row);
+      }
+    }
+    logs.replaceChildren(frag);
+    if (follow) {
+      logs.scrollTop = logs.scrollHeight;
+      el('logs-jump').hidden = true;
+    } else {
+      el('logs-jump').hidden = false;
+    }
   }
+
+  el('logs').addEventListener('scroll', () => {
+    const logs = el('logs');
+    el('logs-jump').hidden = logs.scrollHeight - logs.scrollTop - logs.clientHeight < 36;
+  });
+  el('logs-jump').onclick = () => { el('logs').scrollTop = el('logs').scrollHeight; el('logs-jump').hidden = true; };
+
+  for (const btn of el('log-filters').querySelectorAll('button')) {
+    btn.addEventListener('click', () => {
+      logFilter = btn.dataset.filter;
+      for (const b of el('log-filters').querySelectorAll('button')) b.classList.toggle('btn-active', b === btn);
+      renderLogs();
+    });
+  }
+  el('logs-search').addEventListener('input', () => { logQuery = el('logs-search').value.trim().toLowerCase(); renderLogs(); });
 
   function setLogsPaused(paused) {
     logsPaused = paused;
-    el('logs-pause').textContent = logsPaused ? 'Продолжить' : 'Пауза';
-    el('logs-message').textContent = logsPaused ? 'Журнал на паузе' : '';
+    el('logs-pause').textContent = logsPaused ? 'Продовжити' : 'Пауза';
+    el('logs-pause').classList.toggle('btn-active', logsPaused);
+    el('logs-message').textContent = logsPaused ? 'пауза' : '';
     if (!logsPaused) renderLogs();
   }
-
   el('logs-pause').onclick = () => setLogsPaused(!logsPaused);
-
+  el('logs-clear').onclick = () => {
+    lines = [];
+    renderLogs();
+    el('logs-message').textContent = 'очищено';
+    setTimeout(() => { if (el('logs-message').textContent === 'очищено') el('logs-message').textContent = ''; }, 1800);
+  };
   el('logs-copy').onclick = async () => {
-    const logs = el('logs');
+    const plainText = lines.filter(matchesLogFilter).join('\n');
     try {
-      await navigator.clipboard.writeText(logs.textContent);
-      el('logs-message').textContent = 'Журнал скопирован';
+      await navigator.clipboard.writeText(plainText);
+      el('logs-message').textContent = 'скопійовано';
+      setTimeout(() => { if (el('logs-message').textContent === 'скопійовано') el('logs-message').textContent = ''; }, 2000);
     } catch {
       setLogsPaused(true);
       const range = document.createRange();
-      range.selectNodeContents(logs);
+      range.selectNodeContents(el('logs'));
       const selection = window.getSelection();
       selection.removeAllRanges();
       selection.addRange(range);
-      el('logs-message').textContent = 'Журнал выделен. Нажми Ctrl+C.';
+      el('logs-message').textContent = 'виділено (Ctrl+C)';
     }
   };
 
@@ -316,20 +1866,43 @@
       });
       if (!response.ok) throw new Error();
       state = await response.json();
-      el('status').textContent = state.ready
-        ? 'ESP32 подтвердила ' + state.currentPulseUs + ' мкс' +
-          (state.requested === state.currentPulseUs ? '' : ' (задано ' + state.requested + ' мкс)')
-        : state.online ? 'ESP32 подключена, ШИМ ещё не готов' : 'ESP32 не на связи';
+
+      const pill = el('status-pill');
+      if (state.ready) {
+        pill.className = 'link-state is-ready';
+        el('status').textContent = `ESP32: ${state.currentPulseUs} мкс` +
+          (state.requested === state.currentPulseUs ? '' : ` → ${state.requested}`);
+      } else if (state.online) {
+        pill.className = 'link-state is-warn';
+        el('status').textContent = 'ESP32: ШІМ не готовий';
+      } else {
+        pill.className = 'link-state is-offline';
+        el('status').textContent = 'ESP32: немає зв’язку';
+      }
+
       if (state.lastLogId < cursor) lines = [];
-      for (const entry of state.logs) lines.push(entry.text);
-      cursor = state.lastLogId;
-      lines = lines.slice(-400);
-      if (!logsPaused) renderLogs();
+      if (state.logs.length > 0) {
+        detectTransportFromLogs(state.logs);
+        for (const entry of state.logs) lines.push(entry.text);
+        cursor = state.lastLogId;
+        lines = lines.slice(-400);
+        if (!logsPaused) renderLogs();
+      } else {
+        el('transport-label').textContent = state.online ? 'Канал: ' + detectedTransport : 'Канал: немає зв’язку';
+      }
     } catch {
       state.ready = false;
-      el('status').textContent = 'Отладочный сервер не на связи';
+      state.online = false;
+      el('status-pill').className = 'link-state is-offline';
+      el('status').textContent = 'Сервер не на зв’язку';
+      el('transport-label').textContent = 'Канал: сервер офлайн';
     } finally {
       for (const id of ['apply', 'forward', 'reverse']) el(id).disabled = !state.ready;
+      for (const btn of el('motor-probes').querySelectorAll('button')) {
+        const p = Number(btn.dataset.pulse);
+        btn.disabled = p !== state.neutral && !state.ready;
+      }
+      updateMotorVisuals();
       renderServos();
       fetching = false;
     }
@@ -342,18 +1915,182 @@
   el('forward').onclick = () => selectPulse(state.forward);
   el('reverse').onclick = () => selectPulse(state.reverse);
   el('stop').onclick = () => selectPulse(state.neutral);
+  el('header-stop').onclick = () => selectPulse(state.neutral);
+
+  // Keyboard drive & steering state (WASD + Arrows + Q/E + C + X/Space)
+  let keyDriveMode = 'hold';
+  const heldDrive = new Set();  // 'fwd' | 'rev'
+  const heldSteer = new Set();  // 'left' | 'right'
+  const heldCam = new Set();    // 'left' | 'right'
+
+  function applyKeyMode(mode) {
+    keyDriveMode = mode === 'latch' ? 'latch' : 'hold';
+    for (const btn of el('key-mode-toggle').querySelectorAll('button')) {
+      btn.classList.toggle('btn-active', btn.dataset.keymode === keyDriveMode);
+    }
+    try { localStorage.setItem('phonepilot-keymode', keyDriveMode); } catch {}
+  }
+  try {
+    const savedMode = localStorage.getItem('phonepilot-keymode');
+    if (savedMode === 'hold' || savedMode === 'latch') applyKeyMode(savedMode);
+  } catch {}
+  for (const btn of el('key-mode-toggle').querySelectorAll('button')) {
+    btn.addEventListener('click', () => applyKeyMode(btn.dataset.keymode));
+  }
+
+  function steerFrontByKey(percent) {
+    const servos = state.servos;
+    if (!state.ready || !servos || !(servos.mask & 1)) return;
+    if (Number.isInteger(servos.frontPercent)) {
+      el('front-percent').value = percent;
+      el('front-slider').value = String(50 - percent);
+      updateSteeringVisual(percent);
+      sendServoCommand({ channel: 0, percent });
+    } else if (percent !== 50) {
+      const input = el('servo-step');
+      const step = input.validity.valid ? input.valueAsNumber : 5;
+      sendServoCommand({ channel: 0, delta: percent > 50 ? -step : step });
+    }
+  }
+
+  function applyHeldDrive() {
+    if (heldDrive.has('fwd') && !heldDrive.has('rev')) selectPulse(state.forward);
+    else if (heldDrive.has('rev') && !heldDrive.has('fwd')) selectPulse(state.reverse);
+    else selectPulse(state.neutral);
+  }
+
+  function applyHeldSteer() {
+    if (heldSteer.has('left') && !heldSteer.has('right')) steerFrontByKey(100);
+    else if (heldSteer.has('right') && !heldSteer.has('left')) steerFrontByKey(0);
+    else steerFrontByKey(50);
+  }
+
+  function releaseAllHeldKeys() {
+    const hadDrive = heldDrive.size > 0;
+    const hadSteer = heldSteer.size > 0;
+    const hadCam = heldCam.size > 0;
+    heldDrive.clear();
+    heldSteer.clear();
+    heldCam.clear();
+    if (hadDrive && (lease || sending || state.requested !== state.neutral)) selectPulse(state.neutral);
+    if (hadSteer && keyDriveMode === 'hold') steerFrontByKey(50);
+    if (hadCam && cameraMode && (cameraLease || cameraSending)) selectCameraSpeed(0);
+  }
+
   document.addEventListener('keydown', event => {
+    if (event.code === 'Escape' && !el('guide-modal').hidden) {
+      el('guide-modal').hidden = true;
+      return;
+    }
     if (event.ctrlKey || event.altKey || event.metaKey || event.repeat) return;
-    if (event.code !== 'KeyX' && event.target.matches('input, textarea, [contenteditable]')) return;
-    const pulse = { KeyW: state.forward, KeyS: state.reverse, KeyX: state.neutral }[event.code];
-    if (pulse === undefined) return;
-    event.preventDefault();
-    selectPulse(pulse);
+    const isEditable = event.target.matches('input, textarea, select, [contenteditable]');
+
+    // X always triggers emergency stop even while focused in an input.
+    if (event.code === 'KeyX' || (!isEditable && event.code === 'Space')) {
+      event.preventDefault();
+      heldDrive.clear();
+      selectPulse(state.neutral);
+      return;
+    }
+    if (isEditable) return;
+
+    // Drive: W / ArrowUp (Forward), S / ArrowDown (Reverse)
+    if (event.code === 'KeyW' || event.code === 'ArrowUp') {
+      event.preventDefault();
+      if (keyDriveMode === 'hold') {
+        heldDrive.add('fwd');
+        applyHeldDrive();
+      } else {
+        selectPulse(state.forward);
+      }
+      return;
+    }
+    if (event.code === 'KeyS' || event.code === 'ArrowDown') {
+      event.preventDefault();
+      if (keyDriveMode === 'hold') {
+        heldDrive.add('rev');
+        applyHeldDrive();
+      } else {
+        selectPulse(state.reverse);
+      }
+      return;
+    }
+
+    // Steering: A / ArrowLeft (Left 100%), D / ArrowRight (Right 0%), C (Center 50%)
+    if (event.code === 'KeyA' || event.code === 'ArrowLeft') {
+      event.preventDefault();
+      if (keyDriveMode === 'hold') {
+        heldSteer.add('left');
+        applyHeldSteer();
+      } else {
+        steerFrontByKey(100);
+      }
+      return;
+    }
+    if (event.code === 'KeyD' || event.code === 'ArrowRight') {
+      event.preventDefault();
+      if (keyDriveMode === 'hold') {
+        heldSteer.add('right');
+        applyHeldSteer();
+      } else {
+        steerFrontByKey(0);
+      }
+      return;
+    }
+    if (event.code === 'KeyC') {
+      event.preventDefault();
+      heldSteer.clear();
+      steerFrontByKey(50);
+      return;
+    }
+
+    // Camera pan: Q (Left), E (Right)
+    if (event.code === 'KeyQ' || event.code === 'KeyE') {
+      event.preventDefault();
+      const dir = event.code === 'KeyQ' ? -1 : 1;
+      if (cameraMode) {
+        if (keyDriveMode === 'hold') heldCam.add(dir < 0 ? 'left' : 'right');
+        rotateCamera(dir);
+      } else if (state.ready && state.servos && (state.servos.mask & 4)) {
+        const input = el('camera-step');
+        if (input.reportValidity()) sendServoCommand({ channel: 2, delta: input.valueAsNumber * dir });
+      }
+    }
   });
+
+  document.addEventListener('keyup', event => {
+    if (keyDriveMode !== 'hold') return;
+    if (event.code === 'KeyW' || event.code === 'ArrowUp') {
+      if (heldDrive.delete('fwd')) applyHeldDrive();
+    } else if (event.code === 'KeyS' || event.code === 'ArrowDown') {
+      if (heldDrive.delete('rev')) applyHeldDrive();
+    } else if (event.code === 'KeyA' || event.code === 'ArrowLeft') {
+      if (heldSteer.delete('left')) applyHeldSteer();
+    } else if (event.code === 'KeyD' || event.code === 'ArrowRight') {
+      if (heldSteer.delete('right')) applyHeldSteer();
+    } else if (cameraMode && (event.code === 'KeyQ' || event.code === 'KeyE')) {
+      const side = event.code === 'KeyQ' ? 'left' : 'right';
+      if (heldCam.delete(side)) {
+        if (heldCam.has('left')) rotateCamera(-1);
+        else if (heldCam.has('right')) rotateCamera(1);
+        else selectCameraSpeed(0);
+      }
+    }
+  });
+
+  window.addEventListener('blur', releaseAllHeldKeys);
+
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && (lease || sending)) selectPulse(state.neutral);
-    if (document.hidden && (cameraLease || cameraSending)) selectCameraSpeed(0);
+    if (document.hidden) {
+      releaseAllHeldKeys();
+      if (lease || sending) selectPulse(state.neutral);
+      if (cameraLease || cameraSending) selectCameraSpeed(0);
+    }
   });
+
+  updateSteeringVisual(50);
+  updateCameraVisual(90);
+  applyCamTransform();
   setInterval(renew, 300);
   setInterval(renewCamera, 300);
   setInterval(refresh, 350);
